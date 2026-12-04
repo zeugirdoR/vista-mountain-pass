@@ -74,13 +74,14 @@ fi
 export LEAN_BIN="$LEAN_DIR/bin/lean"
 
 # 4. Precompile Lean 4.36.0 reflective Spacetime Algebra prover (`STAPolyReflect.olean`)
+#    Use `-j 4` and `CARGO_BUILD_JOBS=4` to respect TACC login-node `ulimit -u` thread limits!
 echo "[3/4] Compiling STAPolyReflect.lean kernel library..."
 rm -f "$REPO_ROOT/lean/STAPolyReflect.olean"
-"$LEAN_BIN" -o "$REPO_ROOT/lean/STAPolyReflect.olean" "$REPO_ROOT/lean/STAPolyReflect.lean"
+"$LEAN_BIN" -j 4 -o "$REPO_ROOT/lean/STAPolyReflect.olean" "$REPO_ROOT/lean/STAPolyReflect.lean"
 
 # 5. Build GH200 (`sm_90a` CUDA + native ARM64 Grace Neoverse-V2) release binary
 echo "[4/4] Building `vista_mountain_pass` release binary..."
-RUSTFLAGS="-C target-cpu=native" cargo build --release
+CARGO_BUILD_JOBS=4 RUSTFLAGS="-C target-cpu=native" cargo build -j 4 --release
 
 # Write `env_vista.sh` for Slurm batch scripts
 cat > "$REPO_ROOT/env_vista.sh" <<EOF

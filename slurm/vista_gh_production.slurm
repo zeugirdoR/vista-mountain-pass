@@ -3,9 +3,9 @@
 #SBATCH -o mountain_gh8.o%j
 #SBATCH -e mountain_gh8.e%j
 #SBATCH -p gh
-#SBATCH -N 8
-#SBATCH -n 8
-#SBATCH -t 06:00:00
+#SBATCH -N 4
+#SBATCH -n 4
+#SBATCH -t 04:00:00
 
 # Optional: uncomment and set your project allocation if you have multiple TACC projects:
 # #SBATCH -A <YOUR_TACC_ALLOCATION>

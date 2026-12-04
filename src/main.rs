@@ -814,7 +814,7 @@ fn verify_in_lean4(
     if !reflect_olean.exists() {
         let reflect_src = lean_lib_dir.join("STAPolyReflect.lean");
         let st = Command::new(lean_bin)
-            .arg("-o")
+            .args(["-j", "2", "-o"])
             .arg(&reflect_olean)
             .arg(&reflect_src)
             .output()
@@ -845,36 +845,43 @@ fn verify_in_lean4(
     let shard_dir = lean_file.parent().unwrap_or_else(|| Path::new(".")).join(".lean_shards");
     let _ = fs::create_dir_all(&shard_dir);
 
-    let errors: Vec<String> = std::thread::scope(|s| {
-        let mut handles = Vec::new();
-        for (sidx, (tname, lhs_l, rhs_l)) in flat_items.iter().enumerate() {
-            let sfile = shard_dir.join(format!("shard_{sidx:03}_{tname}.lean"));
-            handles.push(s.spawn(move || -> Option<String> {
-                let mut sf = File::create(&sfile).ok()?;
-                let _ = writeln!(
-                    sf,
-                    "import STAPolyReflect\nset_option maxRecDepth 500000\nset_option maxHeartbeats 8000000\nopen VistaMountainPass\ntheorem {tname} (env : Nat → Int) : STAExpr.eval env {lhs_l} = STAExpr.eval env {rhs_l} := sta_eq_of_norm_eq env {lhs_l} {rhs_l} rfl"
-                );
-                drop(sf);
-                let out = Command::new(lean_bin)
-                    .env("LEAN_PATH", lean_lib_dir)
-                    .arg(&sfile)
-                    .output()
-                    .ok()?;
-                let _ = fs::remove_file(&sfile);
-                if out.status.success() {
-                    None
-                } else {
-                    Some(format!(
-                        "[{tname}] {}\n{}",
-                        String::from_utf8_lossy(&out.stdout),
-                        String::from_utf8_lossy(&out.stderr)
-                    ))
-                }
-            }));
-        }
-        handles.into_iter().filter_map(|h| h.join().unwrap()).collect()
-    });
+    let mut errors: Vec<String> = Vec::new();
+    // Run in bounded waves of 16 parallel `lean -j 1` workers to respect HPC `ulimit -u` thread caps!
+    for (wave_i, wave) in flat_items.chunks(16).enumerate() {
+        let wave_errs: Vec<String> = std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for (i, (tname, lhs_l, rhs_l)) in wave.iter().enumerate() {
+                let sidx = wave_i * 16 + i;
+                let sfile = shard_dir.join(format!("shard_{sidx:03}_{tname}.lean"));
+                handles.push(s.spawn(move || -> Option<String> {
+                    let mut sf = File::create(&sfile).ok()?;
+                    let _ = writeln!(
+                        sf,
+                        "import STAPolyReflect\nset_option maxRecDepth 500000\nset_option maxHeartbeats 8000000\nopen VistaMountainPass\ntheorem {tname} (env : Nat → Int) : STAExpr.eval env {lhs_l} = STAExpr.eval env {rhs_l} := sta_eq_of_norm_eq env {lhs_l} {rhs_l} rfl"
+                    );
+                    drop(sf);
+                    let out = Command::new(lean_bin)
+                        .env("LEAN_PATH", lean_lib_dir)
+                        .args(["-j", "1"])
+                        .arg(&sfile)
+                        .output()
+                        .ok()?;
+                    let _ = fs::remove_file(&sfile);
+                    if out.status.success() {
+                        None
+                    } else {
+                        Some(format!(
+                            "[{tname}] {}\n{}",
+                            String::from_utf8_lossy(&out.stdout),
+                            String::from_utf8_lossy(&out.stderr)
+                        ))
+                    }
+                }));
+            }
+            handles.into_iter().filter_map(|h| h.join().unwrap()).collect()
+        });
+        errors.extend(wave_errs);
+    }
     let _ = fs::remove_dir(&shard_dir);
 
     if !errors.is_empty() {
