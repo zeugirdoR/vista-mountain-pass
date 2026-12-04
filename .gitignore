@@ -1,0 +1,8 @@
+/target/
+/output/
+/smoke_out/
+/env_vista.sh
+*.olean
+*.ilean
+*.o[0-9]*
+*.e[0-9]*
