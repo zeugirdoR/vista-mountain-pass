@@ -30,27 +30,35 @@ fn main() {
     // Default to NVIDIA Hopper GH200 `sm_90a` on TACC Vista (overrideable via VISTA_CUDA_ARCH)
     let arch = env::var("VISTA_CUDA_ARCH").unwrap_or_else(|_| "sm_90a".to_string());
 
+    let mut nvcc_args = vec![
+        "-O3".to_string(),
+        format!("-arch={arch}"),
+        "--allow-unsupported-compiler".to_string(),
+        "--use_fast_math".to_string(),
+        "-Xcompiler".to_string(),
+        "-fPIC".to_string(),
+        "-c".to_string(),
+        "cuda/gh200_sieve.cu".to_string(),
+        "-o".to_string(),
+    ];
+    if std::path::Path::new("/usr/bin/g++").exists() {
+        nvcc_args.insert(0, "/usr/bin/g++".to_string());
+        nvcc_args.insert(0, "-ccbin".to_string());
+    }
+
     let mut status = Command::new(&nvcc)
-        .args([
-            "-O3",
-            &format!("-arch={arch}"),
-            "--use_fast_math",
-            "-Xcompiler",
-            "-fPIC",
-            "-c",
-            "cuda/gh200_sieve.cu",
-            "-o",
-        ])
+        .args(&nvcc_args)
         .arg(&obj_path)
         .status()
         .expect("Failed to invoke nvcc");
 
     if !status.success() {
-        // Fallback to sm_90 / sm_80 if older CUDA toolkit does not recognize sm_90a
+        // Fallback to sm_90 if toolkit does not recognize sm_90a
         status = Command::new(&nvcc)
             .args([
                 "-O3",
                 "-arch=sm_90",
+                "--allow-unsupported-compiler",
                 "-Xcompiler",
                 "-fPIC",
                 "-c",
