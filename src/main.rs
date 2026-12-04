@@ -814,7 +814,7 @@ fn verify_in_lean4(
     if !reflect_olean.exists() {
         let reflect_src = lean_lib_dir.join("STAPolyReflect.lean");
         let st = Command::new(lean_bin)
-            .args(["-j", "2", "-o"])
+            .args(["-j", "1", "-s", "65536", "-o"])
             .arg(&reflect_olean)
             .arg(&reflect_src)
             .output()
@@ -862,7 +862,7 @@ fn verify_in_lean4(
                     drop(sf);
                     let out = Command::new(lean_bin)
                         .env("LEAN_PATH", lean_lib_dir)
-                        .args(["-j", "1"])
+                        .args(["-j", "1", "-s", "65536"])
                         .arg(&sfile)
                         .output()
                         .ok()?;
